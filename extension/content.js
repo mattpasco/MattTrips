@@ -27,14 +27,16 @@ function describe(s) {
 
 var running = false;
 async function run(force) {
-  var last = (await chrome.storage.local.get('lastRun')).lastRun || 0;
-  if (running || (!force && Date.now() - last < MIN_GAP_MS)) return;
+  var st = await chrome.storage.local.get(['lastRun', 'lastKey', 'syncKey']);
+  // a new password is a new, empty copy of the trips: read at once, whatever the last run was
+  var recent = st.lastKey === st.syncKey && Date.now() - (st.lastRun || 0) < MIN_GAP_MS;
+  if (running || (!force && recent)) return;
   running = true;
   try {
     var payload = await collectSchedule();
     var reply = await chrome.runtime.sendMessage({ type: 'import', payload: payload });
     if (reply.error) throw new Error(reply.error);
-    await chrome.storage.local.set({ lastRun: Date.now() });
+    await chrome.storage.local.set({ lastRun: Date.now(), lastKey: st.syncKey });
     note(describe(reply.summary));
   } catch (e) {
     note("Matt's trips could not import: " + e.message, true);
