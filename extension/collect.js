@@ -45,14 +45,12 @@ async function collect() {
   var windows = Importer.windowsFor(periods, Date.now(), PERIODS_TO_READ, PERIODS_BEFORE);
   if (!windows.length) throw new Error('Today is not in a bid period that the portal lists.');
 
-  var unavailability = [], reserves = [], jumpseats = [], keys = {}, diag = [];
+  var unavailability = [], reserves = [], jumpseats = [], keys = {};
   for (var w = 0; w < windows.length; w++) {
     var win = { pilotId: pilotId, startTm: windows[w].startTm, endTm: windows[w].endTm };
     var act = await get(API + 'crew/activity/v2?' + query(Object.assign({}, win, {
       base: award.base, equipment: award.equipment, seat: award.seat, fetchLocalTime: true, allowedCheckInWindowOnly: false,
       fetchTrainingScheduleEvents: false, fetchAdditionalSegments: false })), H);
-    diag.push(win.startTm.slice(0, 10) + ' ' + Object.keys(act).filter(function (k) { return Array.isArray(act[k]); })
-      .map(function (k) { return k + ':' + act[k].length; }).join(' '));
     unavailability = unavailability.concat(act.unavailabilityAssignments || []);
     reserves = reserves.concat(act.reserveAssignments || []);
     (act.trips || []).forEach(function (t) { keys[t.number + ' ' + String(t.operatingDate).slice(0, 10)] = { number: t.number, date: String(t.operatingDate).slice(0, 10) }; });
@@ -66,7 +64,7 @@ async function collect() {
     } catch (e) { throw new Error(e.message + ' (trip ' + k.number + ' on ' + k.date + ')'); }
   });
   return {
-    trips: trips, scope: Importer.scopeOf(windows), diag: diag,
+    trips: trips, scope: Importer.scopeOf(windows),
     events: Importer.eventsFromApi({ unavailabilityAssignments: unavailability, reserves: reserves, jumpseats: jumpseats }),
   };
 }

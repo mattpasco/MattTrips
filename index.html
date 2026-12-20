@@ -919,7 +919,7 @@ window.addEventListener('message',async function(ev){
   var r;
   change(function(doc2,now){ r=Importer.applyImport(doc2,d,now); Object.assign(doc2.trips,r.changes); });
   var s=r.summary, ev2=s.eventsAdded+s.eventsUpdated+s.eventsRemoved;
-  importMsg('Imported: '+s.tripsAdded+' new, '+s.tripsUpdated+' updated, '+s.tripsRemoved+' removed, '+ev2+' calendar changes. The portal gave '+d.trips.length+' trips and '+d.events.length+' events for '+d.scope.from+' to '+d.scope.to+'. '+(d.diag||[]).join('; '));
+  importMsg('Imported: '+s.tripsAdded+' new, '+s.tripsUpdated+' updated, '+s.tripsRemoved+' removed, '+ev2+' calendar changes. The portal gave '+d.trips.length+' trips and '+d.events.length+' events for '+d.scope.from+' to '+d.scope.to+'.');
 });
 if(window.opener){ try{ window.opener.postMessage({type:'mt-ready'},PORTAL_ORIGIN); }catch(e){} }
 
