@@ -1,69 +1,11 @@
 /**
- * Runs on the crew portal after you log in. Reads your schedule with the login you already have,
+ * Runs on the crew portal after you log in. Reads your schedule (collect.js) with the login you already have,
  * hands it to background.js to copy into Matt's trips, and shows the result in a small note.
- * Any failed request stops the whole import: a partial schedule would remove trips that are still there.
  */
 (function () {
 'use strict';
 
-var PERIODS_BEFORE = 1;           // the bid period before today's: its last trips get their final times
-var PERIODS_TO_READ = 2;          // the bid period that holds today and the next one
 var MIN_GAP_MS = 30 * 60000;      // read the schedule at most every 30 minutes
-var API = '/cis/gateway/';
-
-async function get(path, headers, asText) {
-  var res = await fetch(path, { credentials: 'include', headers: headers });
-  if (!res.ok) throw new Error('The crew portal answered ' + res.status + ' for ' + path.split('?')[0]);
-  if (asText) return res.text();
-  var body = await res.json();
-  if (body.status && body.status.success === false) throw new Error('The crew portal refused ' + path.split('?')[0]);
-  return body.responseData || body;
-}
-function query(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
-async function inBatches(list, size, fn) {
-  var out = [];
-  for (var i = 0; i < list.length; i += size) out = out.concat(await Promise.all(list.slice(i, i + size).map(fn)));
-  return out;
-}
-
-/** The schedule as { trips, events, scope } for the importer. */
-async function collect() {
-  var token = (await get('/cis/authn/rs/o2b/token/access/pfc', {}, true)).trim();
-  var H = { Authorization: 'Bearer ' + token };
-  var pilotId = Importer.pilotIdFromToken(token);
-  if (!pilotId) throw new Error('Could not read your employee number from the login.');
-  var who = await get(API + 'static/dictionary/pilot-lite/v2/' + pilotId, H);
-  var award = Importer.parseAward(who.crewPositionAward);
-  if (!award) throw new Error('Could not read your base and aircraft from "' + who.crewPositionAward + '".');
-
-  var year = new Date().getFullYear(), periods = [];
-  for (var y = year - 1; y <= year + 1; y++) {
-    periods = periods.concat(await get(API + 'static/dictionary/bidperiodschedule/bybaseandyear?' + query({ base: award.base, years: y }), H));
-  }
-  var windows = Importer.windowsFor(periods, Date.now(), PERIODS_TO_READ, PERIODS_BEFORE);
-  if (!windows.length) throw new Error('Today is not in a bid period that the portal lists.');
-
-  var unavailability = [], reserves = [], jumpseats = [], keys = {};
-  for (var w = 0; w < windows.length; w++) {
-    var win = { pilotId: pilotId, startTm: windows[w].startTm, endTm: windows[w].endTm };
-    var act = await get(API + 'crew/activity/v2?' + query(Object.assign({}, win, {
-      base: award.base, equipment: award.equipment, seat: award.seat, fetchLocalTime: true, allowedCheckInWindowOnly: false,
-      fetchTrainingScheduleEvents: false, fetchAdditionalSegments: false })), H);
-    unavailability = unavailability.concat(act.unavailabilityAssignments || []);
-    reserves = reserves.concat(act.reserveAssignments || []);
-    (act.trips || []).forEach(function (t) { keys[t.number + ' ' + String(t.operatingDate).slice(0, 10)] = { number: t.number, date: String(t.operatingDate).slice(0, 10) }; });
-    var js = await get(API + 'crew/activity/jumpseat?' + query(win), H);
-    jumpseats = jumpseats.concat(js.jumpseatReservations || []);
-  }
-  var trips = await inBatches(Object.keys(keys).map(function (k) { return keys[k]; }), 4, async function (k) {
-    return Importer.tripFromApi(await get(API + 'open-time/data-viewer/trip/bytripkey?' + query({
-      base: award.base, equipment: award.equipment, operatingDate: k.date, tripNumber: k.number, clientText: 'TR_MOB' }), H));
-  });
-  return {
-    trips: trips, scope: Importer.scopeOf(windows),
-    events: Importer.eventsFromApi({ unavailabilityAssignments: unavailability, reserves: reserves, jumpseats: jumpseats }),
-  };
-}
 
 function note(text, bad) {
   var el = document.createElement('div');
@@ -83,11 +25,13 @@ function describe(s) {
   return parts.length ? "Matt's trips: " + parts.join(', ') + '.' : "Matt's trips is up to date.";
 }
 
-async function run() {
+var running = false;
+async function run(force) {
   var last = (await chrome.storage.local.get('lastRun')).lastRun || 0;
-  if (Date.now() - last < MIN_GAP_MS) return;
+  if (running || (!force && Date.now() - last < MIN_GAP_MS)) return;
+  running = true;
   try {
-    var payload = await collect();
+    var payload = await collectSchedule();
     var reply = await chrome.runtime.sendMessage({ type: 'import', payload: payload });
     if (reply.error) throw new Error(reply.error);
     await chrome.storage.local.set({ lastRun: Date.now() });
@@ -95,8 +39,18 @@ async function run() {
   } catch (e) {
     note("Matt's trips could not import: " + e.message, true);
   }
+  running = false;
 }
 
-if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) run();
-else globalThis.collectSchedule = collect; // a manual check from the console
+// The portal is a single page app: when a trip recap shows, read the schedule again now (no 30-minute wait),
+// so the new trip comes in complete, with its hotels and ground transport.
+var recapSeen = '';
+function watchRecap() {
+  var text = document.body.innerText;
+  if (text === recapSeen || !/Trip show date & time:/i.test(text)) return;
+  recapSeen = text;
+  run(true);
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) { run(); setInterval(watchRecap, 2000); }
 })();

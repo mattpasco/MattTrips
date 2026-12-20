@@ -263,9 +263,9 @@ s{color:var(--mute);font-weight:500;font-size:.8em;margin-left:5px}
   <div id="app" hidden>
   <div class="pastewrap">
     <a class="recap-link" href="https://pilot.fedex.com/crewnav/crew-hub/crew-calendar/" target="_blank" rel="noopener">Download schedule &#8599;</a>
-    <button type="button" class="paste-btn" id="pasteBtn">+ Paste a trip recap</button>
-    <div id="pasteForm"></div>
-    <div id="pastePreview"></div>
+    <button type="button" class="paste-btn" id="bmBtn">Set up import for iPad / iPhone</button>
+    <div id="bmBox"></div>
+    <div id="importMsg" class="paste-err"></div>
     <button type="button" class="paste-btn cal-toggle" id="calBtn">Calendar view</button>
   </div>
   <div class="bar">
@@ -283,8 +283,8 @@ s{color:var(--mute);font-weight:500;font-size:.8em;margin-left:5px}
   <div id="page" hidden></div>
 </div>
 
-<script src="parse.js"></script>
 <script src="trips.js"></script>
+<script src="extension/importer.js"></script>
 <script src="calendar.js"></script>
 <script>
 (function(){
@@ -697,7 +697,7 @@ function render(){
     }).join('')+'</div>' : '';
 
   document.getElementById('foot').textContent=
-    'Built from pasted trip recaps. Hotel and ground times are as scheduled. '+
+    'Built from trip recaps. Hotel and ground times are as scheduled. '+
     'Recap pay may not reflect actual earnings; check Pay Summary for accuracy. '+
     'Bold times are local to each airport (report and release in Memphis time); the line below is GMT (Z).';
 }
@@ -878,88 +878,50 @@ document.getElementById('hidden-sec').addEventListener('click',function(ev){
   }
 });
 
-
-
-function pasteErrorMessage(e){
-  var map={
-    no_trip_line:'Couldn\'t find the trip header line (should look like "Trip 232 MEM 77 28SEP26"). Make sure you copied from the top of the page.',
-    no_block_pay:'Couldn\'t find the Block/Pay totals line near the top of the trip.',
-    no_table:'Couldn\'t find the flight details table — make sure the whole page was selected, not just part of it.',
-    no_flights:'Didn\'t find any flight legs in this trip — nothing to add.'
-  };
-  return (e&&map[e.code])||'Couldn\'t make sense of that paste. Try copying the whole page again from the top.';
+// ---------- import from the crew portal on a device with no extension (iPad, iPhone) ----------
+// A bookmark runs on the portal page with your login, reads the schedule (extension/collect.js), and sends it here.
+var PORTAL_ORIGIN='https://pilot.fedex.com';
+function importMsg(t){ document.getElementById('importMsg').textContent=t; }
+async function bookmarkText(){
+  var app=location.origin+location.pathname;
+  var parts=await Promise.all(['extension/importer.js','extension/collect.js'].map(function(f){ return fetch(f).then(function(r){ return r.text(); }); }));
+  var src=parts.join('\n').replace(/^\s*\/\/.*$/gm,'').replace(/\n\s*\n/g,'\n');
+  var glue='var APP='+JSON.stringify(app)+',O='+JSON.stringify(location.origin)+',w=window.open(APP+"#import","mttrips");'+
+    'if(!w){alert("Allow pop-ups for this site, then tap the bookmark again.");return;}'+
+    'var p=null,ready=false;'+
+    'function send(){if(p&&ready)w.postMessage(p,O);}'+
+    'window.addEventListener("message",function(e){if(e.origin===O&&e.data&&e.data.type==="mt-ready"){ready=true;send();}});'+
+    'collectSchedule().then(function(x){p={type:"mt-import",payload:x};send();},function(e){p={type:"mt-error",message:e.message};send();});';
+  return 'javascript:'+encodeURIComponent('(function(){'+src+'\n'+glue+'})();');
 }
-
-var PASTE_FORM=
-'<div class="paste-form"><p>On the trip recap page, select all the text (Ctrl/Cmd+A) and copy it. Then tap the button above again, or paste the whole thing below.</p>'+
-'<textarea id="ptText" placeholder="Paste the full trip recap text here..."></textarea>'+
-'<div class="paste-err" id="ptErr"></div>'+
-'<div class="paste-actions"><button type="button" class="paste-cancel" id="ptCancel">Cancel</button>'+
-'<button type="button" class="paste-save" id="ptParse">Parse trip</button></div></div>';
-
-function openPasteForm(){
-  document.getElementById('pasteForm').innerHTML=PASTE_FORM;
-  document.getElementById('pasteBtn').textContent='Cancel pasting a trip';
-}
-function closePasteForm(){
-  document.getElementById('pasteForm').innerHTML='';
-  document.getElementById('pasteBtn').textContent='+ Paste a trip recap';
-}
-/** Parse a pasted recap and show it for review. Returns null when the preview is shown, else { code, text }: what went wrong. */
-function previewRecap(raw){
-  var trip;
-  try{ trip=parseTripPaste(raw); }
-  catch(e){ return {code:e&&e.code, text:pasteErrorMessage(e)}; }
-  if(Trips.hasTrip(doc,trip.id)) return {code:'dup', text:'Trip '+trip.id+' is already on the list.'};
-  var cardHtml;
-  try{ cardHtml=tripHTML(trip,true,true); }
-  catch(e){ return {code:'show', text:'Parsed the trip, but couldn\'t display it — check the station codes look right.'}; }
-  closePasteForm();
-  var wrap=document.createElement('div');
-  wrap.className='preview';
-  wrap.innerHTML='<div class="preview-head">Review before adding</div>'+cardHtml+
-    '<div class="preview-actions">'+
-      '<button type="button" class="preview-discard" data-discard="1">Discard</button>'+
-      '<button type="button" class="preview-add" data-add="1">Add this trip</button>'+
-    '</div>';
-  wrap.addEventListener('click',function(ev2){
-    if(ev2.target.closest('[data-add]')){ wrap.remove(); change(function(d,now){ Trips.addTrip(d,trip,now); }); }
-    else if(ev2.target.closest('[data-discard]')){ wrap.remove(); }
+document.getElementById('bmBtn').addEventListener('click',async function(){
+  var box=document.getElementById('bmBox');
+  if(box.innerHTML){ box.innerHTML=''; return; }
+  var text;
+  try{ text=await bookmarkText(); }catch(e){ box.innerHTML='<div class="paste-form"><p>Could not build the bookmark. Open the page once with a network, then try again.</p></div>'; return; }
+  box.innerHTML='<div class="paste-form"><p>1. Tap Copy. 2. In Safari, bookmark any page (Share, Add Bookmark). 3. Open Bookmarks, Edit, tap that bookmark, and paste into its address. '+
+    '4. Open the crew portal in Safari and log in, tap the bookmark, and allow the pop-up. Matt\'s trips opens and imports your schedule.</p>'+
+    '<textarea id="bmText" readonly></textarea><div class="paste-actions"><button type="button" class="paste-save" id="bmCopy">Copy</button></div></div>';
+  var ta=document.getElementById('bmText'); ta.value=text;
+  document.getElementById('bmCopy').addEventListener('click',async function(){
+    try{ await navigator.clipboard.writeText(text); this.textContent='Copied'; }catch(e){ ta.select(); this.textContent='Select all and copy'; }
   });
-  var box=document.getElementById('pastePreview');
-  box.innerHTML=''; // one preview at a time
-  box.appendChild(wrap);
-  return null;
-}
-// The button reads the clipboard (a tap is needed for that): a recap goes straight to the preview.
-// If the clipboard has no recap, or the browser does not let the page read it, the box to paste into opens.
-document.getElementById('pasteBtn').addEventListener('click',async function(){
-  if(document.getElementById('pasteForm').innerHTML.trim()){ closePasteForm(); return; }
-  var clip='';
-  try{ clip=await navigator.clipboard.readText(); }catch(e){}
-  if(clip&&clip.trim()){
-    var problem=previewRecap(clip);
-    if(!problem) return;
-    openPasteForm();
-    // Do not show what the clipboard has: it can be anything (a password).
-    document.getElementById('ptErr').textContent=problem.code==='no_trip_line'
-      ?'The clipboard has no trip recap. On the FedEx page select all (Ctrl/Cmd+A) and copy, then tap the button again, or paste it here.'
-      :problem.text;
-    return;
-  }
-  openPasteForm();
 });
-document.getElementById('pasteForm').addEventListener('click',function(ev){
-  if(ev.target.closest('#ptCancel')){ closePasteForm(); return; }
-  if(ev.target.closest('#ptParse')){
-    var errEl=document.getElementById('ptErr');
-    errEl.textContent='';
-    var raw=document.getElementById('ptText').value;
-    if(!raw||!raw.trim()){ errEl.textContent='Paste the trip text first.'; return; }
-    var problem=previewRecap(raw);
-    if(problem) errEl.textContent=problem.text;
-  }
+window.addEventListener('message',async function(ev){
+  var m=ev.data;
+  if(ev.origin!==PORTAL_ORIGIN||!m) return;
+  if(m.type==='mt-error'){ importMsg('Could not read the crew portal: '+m.message); return; }
+  var d=m.payload;
+  if(m.type!=='mt-import'||!d||!Array.isArray(d.trips)||!Array.isArray(d.events)||!d.scope) return;
+  if(!syncKey()){ importMsg('Type your password first, then tap the bookmark again.'); return; }
+  importMsg('Importing...');
+  await sync(); // start from the newest trips of every device
+  var r;
+  change(function(doc2,now){ r=Importer.applyImport(doc2,d,now); Object.assign(doc2.trips,r.changes); });
+  var s=r.summary, ev2=s.eventsAdded+s.eventsUpdated+s.eventsRemoved;
+  importMsg('Imported: '+s.tripsAdded+' new, '+s.tripsUpdated+' updated, '+s.tripsRemoved+' removed, '+ev2+' calendar changes.');
 });
+if(window.opener){ try{ window.opener.postMessage({type:'mt-ready'},PORTAL_ORIGIN); }catch(e){} }
 
 render();
 sync();

@@ -1,7 +1,7 @@
 # Matt's trips
 
-A single page that shows FedEx trips (legs, layovers, hotels, ground transport, crew) from pasted
-trip recaps. Times show local to each airport and in Zulu.
+A single page that shows FedEx trips (legs, layovers, hotels, ground transport, crew) from trip
+recaps. Times show local to each airport and in Zulu.
 
 Site: https://mattpasco.github.io/MattTrips/
 
@@ -19,11 +19,8 @@ Site: https://mattpasco.github.io/MattTrips/
 
 1. Open the site and type your trips password (10 or more characters). Use the same password on
    each device. Your password manager can save it.
-2. `Download schedule` opens the FedEx crew calendar in a new tab. Log in there and open a trip recap.
-   Select all (Ctrl/Cmd+A) and copy. Back in this app, tap `+ Paste a trip recap`: the app reads
-   the clipboard and shows the trip for review (your browser may ask you to allow the paste). If the
-   clipboard has no recap, or the browser does not let the page read it, a box opens to paste into.
-   Check the preview, then tap `Add this trip`.
+2. `Download schedule` opens the FedEx crew calendar in a new tab. Log in there and open a trip
+   recap: the Chrome extension (see below) adds the trip by itself. There is no paste on the page.
 3. The page opens on the calendar: the trips on a month grid (weeks start on Sunday). A trip is a bar across
    the days from its report to its release, by Memphis time. A trip that crosses a month end shows
    in both months. The grid also has one more week before the month and one after it (both
@@ -62,6 +59,9 @@ does not run extensions.
 3. Open the crew portal (`Download schedule`) and log in. A note at the bottom right says what was
    copied. It reads at most once in 30 minutes.
 
+Open a trip recap in the portal and the extension reads the schedule again at once, without the
+30-minute wait, so a new trip comes in complete.
+
 What it reads: the bid period that you are in, the one before it (a trip that you just flew gets its
 final times), and the next one. A trip that is still in the app but gone from the portal moves to
 `Removed`. Your crew edits and `Removed` marks stay. A vacation, reserve day, or jumpseat that is gone
@@ -71,6 +71,19 @@ brought back. Training, sick, and medical days are not imported (add training by
 The portal has no public interface for this. The extension uses the same requests as the portal's own
 pages, so FedEx can change them, and then the note says what failed. Keep to your company's rules for
 using the portal.
+
+## Import on an iPad or iPhone (a bookmark)
+
+Chrome and Safari on iOS cannot run the extension, so the page builds a bookmark that does the same
+read. In Safari (not the Home Screen icon: it has its own storage):
+
+1. Open Matt's trips, type the password, and tap `Set up import for iPad / iPhone`, then `Copy`.
+2. Bookmark any page, then open Bookmarks, `Edit`, tap that bookmark, and paste the copied text into its address.
+3. Open the crew portal in Safari and log in. Tap the bookmark and allow the pop-up. Matt's trips opens,
+   imports the schedule, and syncs it to your other devices.
+
+The bookmark holds `extension/importer.js` and `extension/collect.js`, so rebuild it after they change.
+If the portal blocks it, nothing runs and the page shows no import message.
 
 ## Offline and iPhone
 
@@ -99,7 +112,7 @@ cd worker && npm ci && npx wrangler dev --ip 127.0.0.1 --port 8787
 npx http-server@14.1.1 -p 8765 -c-1
 ```
 
-Open `http://localhost:8765/`. The local Worker starts empty. Paste a recap to add a trip.
+Open `http://localhost:8765/`. The local Worker starts empty. Add trips with the extension, or by adding calendar events by hand.
 
 ## Test
 

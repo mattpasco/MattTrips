@@ -11,7 +11,7 @@
   "background": { "service_worker": "background.js" },
   "content_scripts": [{
     "matches": ["https://pilot.fedex.com/crewnav/*"],
-    "js": ["importer.js", "content.js"],
+    "js": ["importer.js", "collect.js", "content.js"],
     "run_at": "document_idle"
   }],
   "options_page": "options.html"

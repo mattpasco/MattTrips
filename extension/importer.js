@@ -227,7 +227,6 @@ async function syncImport(o) {
   }
   return r;
 }
-
 var api = {
   tripFromApi: tripFromApi, eventsFromApi: eventsFromApi, pilotIdFromToken: pilotIdFromToken, parseAward: parseAward,
   windowsFor: windowsFor, scopeOf: scopeOf, applyImport: applyImport, syncImport: syncImport,

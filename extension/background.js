@@ -8,7 +8,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
   if (msg.type !== 'import') return false;
   chrome.storage.local.get(['syncKey', 'syncUrl']).then(function (s) {
     if (!s.syncKey) throw new Error("Open this extension's options and enter your Matt's trips password.");
-    return Importer.syncImport({ fetch: fetch, url: s.syncUrl || DEFAULT_URL, key: s.syncKey, payload: msg.payload, now: Date.now() });
+    return Importer.syncImport({ fetch: fetch.bind(self), url: s.syncUrl || DEFAULT_URL, key: s.syncKey, payload: msg.payload, now: Date.now() });
   }).then(function (r) { reply({ summary: r.summary }); }, function (e) { reply({ error: e.message }); });
   return true; // the reply comes later
 });

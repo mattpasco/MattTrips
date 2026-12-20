@@ -399,3 +399,34 @@ test('send to the Worker: a Worker that refuses is an error with its status', as
   const fetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
   await assert.rejects(() => I.syncImport({ fetch, url: 'https://w.example/s/', key: 'KEY', payload: { trips: [], events: [], scope: SCOPE }, now: NOW }), /429/);
 });
+
+
+// ---------- collect.js: the same code runs in the extension and in the iPad bookmark ----------
+
+test('collectSchedule: reads one trip of the active bid period from a fake portal', async () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const now = Date.now(), day = n => new Date(now + n * 86400000).toISOString().slice(0, 10);
+  const jwt = 'x.' + Buffer.from(JSON.stringify({ sub: '111111' })).toString('base64url') + '.y';
+  const asked = [];
+  const portal = path => {
+    asked.push(path);
+    if (path.includes('token/access')) return jwt;
+    if (path.includes('pilot-lite')) return { crewPositionAward: 'MEM77CAP' };
+    if (path.includes('bidperiodschedule')) return [{ scheduledbidaybasestarttime: day(-5) + 'T00:00', scheduledbidaybaseendtime: day(20) + 'T00:00' }];
+    if (path.includes('crew/activity/v2')) return { trips: [{ number: '901', operatingDate: '2026-10-21T00:00:00Z' }] };
+    if (path.includes('crew/activity/jumpseat')) return {};
+    if (path.includes('bytripkey')) return apiTrip();
+    throw new Error('unexpected ' + path);
+  };
+  const sandbox = {
+    URLSearchParams, encodeURIComponent, Promise, Date, Object, Array, String, JSON, Error, atob,
+    fetch: async path => ({ ok: true, status: 200, text: async () => portal(path), json: async () => ({ responseData: portal(path) }) }),
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  ['importer.js', 'collect.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/../extension/' + f, 'utf8'), sandbox));
+  const got = await sandbox.collectSchedule();
+  assert.equal(got.trips.length, 1);
+  assert.equal(got.trips[0].id, '901');
+  assert.ok(got.scope.from && got.scope.to);
+});
