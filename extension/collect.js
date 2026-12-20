@@ -12,7 +12,9 @@ var PERIODS_TO_READ = 2;          // the bid period that holds today and the nex
 var API = '/cis/gateway/';
 
 async function get(path, headers, asText) {
-  var res = await fetch(path, { credentials: 'include', headers: headers });
+  var res;
+  try { res = await fetch(path, { credentials: 'include', headers: headers }); }
+  catch (e) { throw new Error('No answer from the crew portal for ' + path.split('?')[0] + ' (' + e.message + ') on ' + location.href.split('?')[0]); }
   if (!res.ok) throw new Error('The crew portal answered ' + res.status + ' for ' + path.split('?')[0]);
   if (asText) return res.text();
   var body = await res.json();
