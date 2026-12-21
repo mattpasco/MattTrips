@@ -184,8 +184,20 @@ test('a vacation: it starts at 0130 of its first day and ends at 0129 after its 
   assert.deepEqual(one.event, { type: 'VAC', from: '2026-08-08', to: '2026-08-08' });
 });
 
-test('other kinds of unavailability (sick, medical, training course): not imported', () => {
-  ['SCK', 'MED', 'TRC'].forEach(k => assert.deepEqual(FX.vac(vac('2026-06-10T01:30:00-05:00', '2026-06-12T01:29:00-05:00', k)), []));
+test('a training course that fills whole days (0130 to 0129): an all-day training on its first to last day', () => {
+  const [e] = FX.vac(vac('2027-01-10T01:30:00-06:00', '2027-01-12T01:29:00-06:00', 'TRC'));
+  assert.deepEqual(e, { id: 'event-fx-trn-2027-01-10', event: { type: 'TRN', from: '2027-01-10', to: '2027-01-11', fromTime: '00:00', toTime: '23:59' } });
+  assert.equal(T.eventProblem(e.event), '');
+});
+
+test('a training course with its own times: those local times', () => {
+  const [e] = FX.vac(vac('2027-01-10T08:00:00-06:00', '2027-01-11T16:30:00-06:00', 'TRC'));
+  assert.deepEqual(e.event, { type: 'TRN', from: '2027-01-10', to: '2027-01-11', fromTime: '08:00', toTime: '16:30' });
+  assert.equal(T.eventProblem(e.event), '');
+});
+
+test('other kinds of unavailability (sick, medical): not imported', () => {
+  ['SCK', 'MED'].forEach(k => assert.deepEqual(FX.vac(vac('2026-06-10T01:30:00-05:00', '2026-06-12T01:29:00-05:00', k)), []));
 });
 
 const jump = (extra = {}) => ({ flightNbr: '0637', comapnyId: 'FDX', flightZuluDate: '2026-10-01', iataoriginCode: 'EWR', iatadestinationCode: 'MEM',

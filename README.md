@@ -66,7 +66,7 @@ What it reads: the bid period that you are in, the one before it (a trip that yo
 final times), and the next one. A trip that is still in the app but gone from the portal moves to
 `Removed`. Your crew edits and `Removed` marks stay. A vacation, reserve day, or jumpseat that is gone
 from the portal is deleted from the calendar. A trip or event that you delete for good is not
-brought back. Training, sick, and medical days are not imported (add training by hand).
+brought back. A training course comes in as training. Sick and medical days are not imported.
 
 The portal has no public interface for this. The extension uses the same requests as the portal's own
 pages, so FedEx can change them, and then the note says what failed. Keep to your company's rules for

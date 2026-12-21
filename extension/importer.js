@@ -110,9 +110,15 @@ function tripFromApi(r) {
 function eventsFromApi(d) {
   var out = [];
   (d.unavailabilityAssignments || []).forEach(function (u) {
-    if (u.uaType !== 'VAC') return;
-    var from = dayOf(u.scheduledLBTStartTime), to = dayOf(u.scheduledLBTEndTime);
-    out.push({ id: 'event-fx-vac-' + from, event: { type: 'VAC', from: from, to: to } });
+    var a = u.scheduledLBTStartTime, b = u.scheduledLBTEndTime, from = dayOf(a), to = dayOf(b);
+    if (u.uaType === 'VAC') out.push({ id: 'event-fx-vac-' + from, event: { type: 'VAC', from: from, to: to } });
+    else if (u.uaType === 'TRC') {
+      // a block of whole days (0130 to 0129, like a vacation) is an all-day training; else the times are local
+      var whole = a.slice(11, 16) === '01:30' && b.slice(11, 16) === '01:29';
+      out.push({ id: 'event-fx-trn-' + (whole ? from : a.slice(0, 10)), event: whole
+        ? { type: 'TRN', from: from, to: to, fromTime: '00:00', toTime: '23:59' }
+        : { type: 'TRN', from: a.slice(0, 10), to: b.slice(0, 10), fromTime: a.slice(11, 16), toTime: b.slice(11, 16) } });
+    }
   });
   (d.jumpseats || []).forEach(function (j) {
     var local = j.scheduledOutLocalTime, day = local.slice(0, 10);
