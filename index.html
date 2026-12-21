@@ -888,10 +888,11 @@ async function bookmarkText(){
   var src=parts.join('\n').replace(/^\s*\/\/.*$/gm,'').replace(/\n\s*\n/g,'\n');
   var glue='var APP='+JSON.stringify(app)+',O='+JSON.stringify(location.origin)+',w=window.open(APP+"#import","mttrips");'+
     'if(!w){alert("Allow pop-ups for this site, then tap the bookmark again.");return;}'+
-    'var p=null,ready=false;'+
-    'function send(){if(p&&ready)w.postMessage(p,O);}'+
-    'window.addEventListener("message",function(e){if(e.origin===O&&e.data&&e.data.type==="mt-ready"){ready=true;send();}});'+
-    'collectSchedule().then(function(x){p={type:"mt-import",payload:x};send();},function(e){p={type:"mt-error",message:e.message};send();});';
+    'var p=null,done=false,n=0;'+
+    'window.addEventListener("message",function(e){if(e.origin===O&&e.data&&e.data.type==="mt-got")done=true;});'+
+    'var iv=setInterval(function(){if(done||n++>60){clearInterval(iv);return;}if(p)w.postMessage(p,O);},500);'+
+    'w.focus();'+
+    'collectSchedule().then(function(x){p={type:"mt-import",payload:x};},function(e){p={type:"mt-error",message:e.message};});';
   return 'javascript:'+encodeURIComponent('(function(){'+src+'\n'+glue+'})();');
 }
 document.getElementById('bmBtn').addEventListener('click',async function(){
@@ -907,21 +908,25 @@ document.getElementById('bmBtn').addEventListener('click',async function(){
     try{ await navigator.clipboard.writeText(text); this.textContent='Copied'; }catch(e){ ta.select(); this.textContent='Select all and copy'; }
   });
 });
+var importBusy=false;
 window.addEventListener('message',async function(ev){
   var m=ev.data;
-  if(ev.origin!==PORTAL_ORIGIN||!m) return;
-  if(m.type==='mt-error'){ importMsg('Could not read the crew portal: '+m.message); return; }
+  if(ev.origin!==PORTAL_ORIGIN||!m||(m.type!=='mt-import'&&m.type!=='mt-error')) return;
+  ev.source.postMessage({type:'mt-got'},ev.origin); // the bookmark sends until it hears this
+  if(importBusy) return;
+  importBusy=true;
+  if(m.type==='mt-error'){ importMsg('Could not read the crew portal: '+m.message); importBusy=false; return; }
   var d=m.payload;
-  if(m.type!=='mt-import'||!d||!Array.isArray(d.trips)||!Array.isArray(d.events)||!d.scope) return;
-  if(!syncKey()){ importMsg('Type your password first, then tap the bookmark again.'); return; }
+  if(m.type!=='mt-import'||!d||!Array.isArray(d.trips)||!Array.isArray(d.events)||!d.scope){ importBusy=false; return; }
+  if(!syncKey()){ importMsg('Type your password first, then tap the bookmark again.'); importBusy=false; return; }
   importMsg('Importing...');
   await sync(); // start from the newest trips of every device
   var r;
   change(function(doc2,now){ r=Importer.applyImport(doc2,d,now); Object.assign(doc2.trips,r.changes); });
   var s=r.summary, ev2=s.eventsAdded+s.eventsUpdated+s.eventsRemoved;
   importMsg('Imported: '+s.tripsAdded+' new, '+s.tripsUpdated+' updated, '+s.tripsRemoved+' removed, '+ev2+' calendar changes'+(s.skipped?', '+s.skipped+' skipped because you deleted them earlier':'')+'. The portal gave '+d.trips.length+' trips and '+d.events.length+' events for '+d.scope.from+' to '+d.scope.to+'.');
+  importBusy=false;
 });
-if(window.opener){ try{ window.opener.postMessage({type:'mt-ready'},PORTAL_ORIGIN); }catch(e){} }
 
 render();
 sync();

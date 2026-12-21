@@ -5,8 +5,6 @@
 (function () {
 'use strict';
 
-var MIN_GAP_MS = 30 * 60000;      // read the schedule at most every 30 minutes
-
 function note(text, bad) {
   var el = document.createElement('div');
   el.textContent = text;
@@ -26,17 +24,13 @@ function describe(s) {
 }
 
 var running = false;
-async function run(force) {
-  var st = await chrome.storage.local.get(['lastRun', 'lastKey', 'syncKey']);
-  // a new password is a new, empty copy of the trips: read at once, whatever the last run was
-  var recent = st.lastKey === st.syncKey && Date.now() - (st.lastRun || 0) < MIN_GAP_MS;
-  if (running || (!force && recent)) return;
+async function run() {
+  if (running) return;
   running = true;
   try {
     var payload = await collectSchedule();
     var reply = await chrome.runtime.sendMessage({ type: 'import', payload: payload });
     if (reply.error) throw new Error(reply.error);
-    await chrome.storage.local.set({ lastRun: Date.now(), lastKey: st.syncKey });
     note(describe(reply.summary));
   } catch (e) {
     note("Matt's trips could not import: " + e.message, true);
@@ -51,7 +45,7 @@ function watchRecap() {
   var text = document.body.innerText;
   if (text === recapSeen || !/Trip show date & time:/i.test(text)) return;
   recapSeen = text;
-  run(true);
+  run();
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) { run(); setInterval(watchRecap, 2000); }
