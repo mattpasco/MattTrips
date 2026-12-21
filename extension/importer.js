@@ -201,6 +201,10 @@ function applyImport(doc, data, now) {
     changes[id] = Object.assign({}, rec, { updatedAt: now, trip: next });
     s.tripsUpdated++;
   });
+  (data.unread || []).forEach(function (u) { // the portal could not describe it: keep what we have
+    seen[u.id] = true;
+    seen[u.id + '-' + u.opDate.replace(/-/g, '')] = true;
+  });
   data.events.forEach(function (e) {
     var rec = doc.trips[e.id];
     seen[e.id] = true;

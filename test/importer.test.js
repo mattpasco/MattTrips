@@ -446,3 +446,10 @@ test('collectSchedule: reads one trip of the active bid period from a fake porta
   assert.equal(got.trips[0].id, '901');
   assert.ok(got.scope.from && got.scope.to);
 });
+
+test('applyImport: a trip that the portal could not describe is neither changed nor removed', () => {
+  const old = { updatedAt: 1, trip: { id: '3141-20261027', opDate: '2026-10-27', src: 'fx', show: '2026-10-27T10:00:00Z', end: '2026-10-28T10:00:00Z' } };
+  const r = I.applyImport({ trips: { '3141-20261027': old } }, { trips: [], events: [], scope: { from: '2026-10-01', to: '2026-12-31' },
+    unread: [{ id: '3141', opDate: '2026-10-27' }] }, 5);
+  assert.deepEqual(r.changes, {});
+});

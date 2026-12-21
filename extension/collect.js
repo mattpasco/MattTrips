@@ -57,14 +57,16 @@ async function collect() {
     var js = await get(API + 'crew/activity/jumpseat?' + query(win), H);
     jumpseats = jumpseats.concat(js.jumpseatReservations || []);
   }
+  var unread = [];
   var trips = await inBatches(Object.keys(keys).map(function (k) { return keys[k]; }), 4, async function (k) {
     try {
       return Importer.tripFromApi(await get(API + 'open-time/data-viewer/trip/bytripkey?' + query({
         base: award.base, equipment: award.equipment, operatingDate: k.date, tripNumber: k.number, clientText: 'TR_MOB' }), H));
-    } catch (e) { throw new Error(e.message + ' (trip ' + k.number + ' on ' + k.date + ')'); }
+    } catch (e) { unread.push({ id: k.number, opDate: k.date }); return null; }
   });
+  if (unread.length && unread.length === trips.length) throw new Error('The crew portal gave no details for any of your trips.');
   return {
-    trips: trips, scope: Importer.scopeOf(windows),
+    trips: trips.filter(Boolean), unread: unread, scope: Importer.scopeOf(windows),
     events: Importer.eventsFromApi({ unavailabilityAssignments: unavailability, reserves: reserves, jumpseats: jumpseats }),
   };
 }
