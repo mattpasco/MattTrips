@@ -110,6 +110,7 @@ function tripFromApi(r) {
 function eventsFromApi(d) {
   var out = [];
   (d.unavailabilityAssignments || []).forEach(function (u) {
+    if (u.uaType !== 'VAC' && u.uaType !== 'TRC') return;
     var a = u.scheduledLBTStartTime, b = u.scheduledLBTEndTime, from = dayOf(a), to = dayOf(b);
     if (u.uaType === 'VAC') out.push({ id: 'event-fx-vac-' + from, event: { type: 'VAC', from: from, to: to } });
     else if (u.uaType === 'TRC') {

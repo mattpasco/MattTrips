@@ -196,6 +196,10 @@ test('a training course with its own times: those local times', () => {
   assert.equal(T.eventProblem(e.event), '');
 });
 
+test('a sick day with no times does not stop the import', () => {
+  assert.deepEqual(FX.vac({ uaType: 'SCK' }), []);
+});
+
 test('other kinds of unavailability (sick, medical): not imported', () => {
   ['SCK', 'MED'].forEach(k => assert.deepEqual(FX.vac(vac('2026-06-10T01:30:00-05:00', '2026-06-12T01:29:00-05:00', k)), []));
 });
